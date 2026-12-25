@@ -1,0 +1,101 @@
+name: Build Android APK
+
+# Builds the Crime & Crown: After Dark Android app (Capacitor + Three.js)
+# and uploads the debug APK as a workflow artifact you can download and sideload.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - arena/0aef63ab-something
+    paths:
+      - 'crime-and-crown-apk/**'
+      - '.github/workflows/build-apk.yml'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: crime-and-crown-apk/package-lock.json
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Android SDK (platform 34)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$HOME/android-sdk}"
+          mkdir -p "$SDK_ROOT/cmdline-tools/latest"
+          if [ ! -x "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" ]; then
+            echo "Downloading Android command-line tools..."
+            curl -sSL -o /tmp/cmdtools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/cmdtools.zip -d /tmp/cmdtools
+            cp -r /tmp/cmdtools/cmdline-tools/* "$SDK_ROOT/cmdline-tools/latest/"
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          export ANDROID_HOME="$SDK_ROOT" ANDROID_SDK_ROOT="$SDK_ROOT"
+          export PATH="$PATH:$SDK_ROOT/cmdline-tools/latest/bin:$SDK_ROOT/platform-tools"
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install dependencies (crime-and-crown-apk)
+        working-directory: crime-and-crown-apk
+        run: npm ci
+
+      - name: Build web app and sync to Android
+        working-directory: crime-and-crown-apk
+        run: |
+          npm run build
+          npx cap sync android
+
+      - name: Build debug APK with Gradle
+        working-directory: crime-and-crown-apk/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp crime-and-crown-apk/android/app/build/outputs/apk/debug/app-debug.apk CrimeAndCrownAfterDark.apk
+          if gh release view v1.0.0 --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload v1.0.0 CrimeAndCrownAfterDark.apk --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create v1.0.0 CrimeAndCrownAfterDark.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Crime & Crown: After Dark — Android v1.0.0" --notes "Standalone GTA-style Android game ported from the Roblox place CRIME_AND_CROWN_AFTER_DARK.rbxl. Download CrimeAndCrownAfterDark.apk, copy it to your Android phone, and allow installs from unknown sources to install and play. Debug-signed build for sideloading."
+          fi
+
+      - name: Commit APK to branch
+        run: |
+          cp crime-and-crown-apk/android/app/build/outputs/apk/debug/app-debug.apk CrimeAndCrownAfterDark.apk
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CrimeAndCrownAfterDark.apk
+          if git diff --cached --quiet; then
+            echo "APK unchanged, nothing to commit."
+          else
+            git commit -m "Add built CrimeAndCrownAfterDark.apk (v1.0.0)"
+            git push origin HEAD:arena/0aef63ab-something
+          fi
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: crime-and-crown-after-dark-apk
+          path: crime-and-crown-apk/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
