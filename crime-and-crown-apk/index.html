@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#070812" />
+    <title>Crime &amp; Crown: After Dark</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>" />
+  </head>
+  <body>
+    <div id="app">
+      <!-- 3D canvas is inserted here by Three.js -->
+      <div id="game-holder"></div>
+
+      <!-- Damage vignette -->
+      <div id="damage-flash"></div>
+      <div id="busted-flash"></div>
+
+      <!-- Crosshair -->
+      <div id="crosshair" class="hidden">＋</div>
+
+      <!-- Toasts (AlertController port) -->
+      <div id="toasts"></div>
+
+      <!-- Interact prompt -->
+      <div id="interact-prompt" class="hidden"></div>
+
+      <!-- Mission objective (StorySystem / HUD port) -->
+      <div id="objective" class="hidden">
+        <div id="objective-title">MISSION</div>
+        <div id="objective-text">…</div>
+        <div id="objective-dist"></div>
+      </div>
+
+      <!-- Top-right status: cash / clock / wanted stars -->
+      <div id="status-panel">
+        <div id="wanted-stars" title="Wanted level">☆☆☆☆☆</div>
+        <div id="cash">$500</div>
+        <div id="clock">18:00</div>
+      </div>
+
+      <!-- Top-left quick buttons -->
+      <div id="quick-buttons">
+        <button id="btn-phone" class="icon-btn" title="Phone">📱</button>
+        <button id="btn-mute" class="icon-btn" title="Sound on/off">🔊</button>
+        <button id="btn-help" class="icon-btn" title="Controls">?</button>
+      </div>
+
+      <!-- Minimap (Minimap port) + health -->
+      <div id="minimap-wrap">
+        <canvas id="minimap" width="220" height="220"></canvas>
+        <div id="minimap-health"><div id="health-fill"></div></div>
+        <div id="minimap-armor"><div id="armor-fill"></div></div>
+      </div>
+
+      <!-- Speedometer -->
+      <div id="speedo" class="hidden">
+        <div id="speed-val">0</div>
+        <div id="speed-unit">KM/H</div>
+        <div id="vehicle-name"></div>
+      </div>
+
+      <!-- Bust meter -->
+      <div id="bust-wrap" class="hidden">
+        <div class="bust-label">ARRESTING…</div>
+        <div class="bust-bar"><div id="bust-fill"></div></div>
+      </div>
+
+      <!-- Touch joystick (left) -->
+      <div id="joystick" class="hidden">
+        <div id="joystick-base"><div id="joystick-knob"></div></div>
+      </div>
+
+      <!-- Action buttons (right) -->
+      <div id="touch-controls" class="hidden">
+        <div class="btn-row">
+          <button id="btn-action" class="touch-btn big gold">USE</button>
+        </div>
+        <div class="btn-row">
+          <button id="btn-attack" class="touch-btn">👊</button>
+          <button id="btn-jump" class="touch-btn">⬆</button>
+          <button id="btn-sprint" class="touch-btn small">RUN</button>
+        </div>
+        <div class="btn-row pedals hidden" id="pedals">
+          <button id="btn-brake" class="touch-btn brake">BRAKE</button>
+          <button id="btn-gas" class="touch-btn gas">GAS</button>
+        </div>
+      </div>
+
+      <!-- Desktop hint -->
+      <div id="desktop-hint">
+        WASD move · SHIFT run · SPACE jump · <b>E</b> enter car / interact · <b>F</b> shoot · <b>Q</b> punch ·
+        drag mouse to look · wheel zoom · <b>P</b> phone · <b>M</b> mute
+      </div>
+
+      <!-- Phone overlay (Phone port) -->
+      <div id="phone" class="overlay hidden">
+        <div class="phone-panel">
+          <div class="phone-header">
+            <span>📱 CROWN PHONE</span>
+            <button class="close-x" data-close="phone">✕</button>
+          </div>
+          <div class="phone-body">
+            <div class="phone-row"><span>Cash</span><b id="phone-cash">$0</b></div>
+            <div class="phone-row"><span>Time</span><b id="phone-clock">18:00</b></div>
+            <div class="phone-row"><span>Wanted</span><b id="phone-wanted">☆☆☆☆☆</b></div>
+            <div class="phone-row"><span>Weather</span><b id="phone-weather">Clear</b></div>
+            <div class="phone-row"><span>Mission</span><b id="phone-mission">—</b></div>
+            <hr />
+            <p class="phone-tip">★ Lose the cops: break line of sight, use a <b>Pay ’n Spray</b> garage to repaint your car, or hide at the <b>Safehouse</b>. Heat decays while hidden.</p>
+            <div class="phone-actions">
+              <button id="phone-weather-btn" class="menu-btn">🌧 Toggle weather</button>
+              <button id="phone-outfit-btn" class="menu-btn">👕 Change outfit (−1★)</button>
+              <button id="phone-reset-btn" class="menu-btn danger">Reset save</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Help overlay -->
+      <div id="help" class="overlay hidden">
+        <div class="menu-panel">
+          <div class="menu-header"><span>CONTROLS</span><button class="close-x" data-close="help">✕</button></div>
+          <div class="menu-body">
+            <p><b>On foot:</b> left joystick / WASD to move · RUN to sprint · ⬆ / SPACE to jump · drag to move the camera.</p>
+            <p><b>Enter a car:</b> stand next to it and tap <b>USE</b> / press <b>E</b>. Tap USE again to get out.</p>
+            <p><b>Combat:</b> 👊 / Q punches · SHOOT appears when you own the Carbine — tap it or press <b>F</b> to fire. Watch your wanted stars!</p>
+            <p><b>Driving:</b> joystick steers, GAS/BRAKE pedals drive. On keyboard: W/S accelerate/brake, A/D steer.</p>
+            <p><b>Crimes &amp; cash:</b> rob the 24H MART and GUN STORE (stand in the glowing zone, tap USE), smash crates, steal cars. Every crime raises your stars — police, SWAT vans and a helicopter come after you at higher levels.</p>
+            <p><b>Survive:</b> eat/drink pickups restore health, blue armor helps. Pay ’n Spray repaints your car and cools the heat. Reach the Safehouse to hide.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Start menu -->
+      <div id="start-menu" class="overlay">
+        <div class="start-panel">
+          <div class="start-crown">👑</div>
+          <h1 class="game-title">CRIME <span>&amp;</span> CROWN</h1>
+          <div class="game-subtitle">— AFTER DARK —</div>
+          <p class="start-tag">A GTA-style open-world game for Android, ported from the Roblox place <i>Crime &amp; Crown: After Dark</i>. Steal cars, rob stores, outrun a 5-star wanted system, and rule Crown Metropolis after dark.</p>
+          <button id="btn-play" class="play-btn">▶ PLAY</button>
+          <button id="btn-new-game" class="menu-btn hidden">↺ New game</button>
+          <div class="start-controls">
+            <div>🕹️ Joystick — move / steer</div>
+            <div>👊 Punch · 🔫 Shoot · 🚗 Enter car · ⬆ Jump</div>
+            <div>⌨️ WASD + E/F/Q on desktop</div>
+          </div>
+          <div class="start-credit">Standalone Android build · Not affiliated with Roblox Corporation</div>
+        </div>
+      </div>
+
+      <!-- Wasted / Busted screen -->
+      <div id="end-screen" class="overlay hidden">
+        <div class="end-panel">
+          <h1 id="end-title">WASTED</h1>
+          <p id="end-text"></p>
+          <button id="btn-respawn" class="play-btn">RESPAWN</button>
+        </div>
+      </div>
+
+      <!-- Pause -->
+      <div id="pause" class="overlay hidden">
+        <div class="menu-panel small">
+          <div class="menu-header"><span>PAUSED</span></div>
+          <div class="menu-body center">
+            <button id="btn-resume" class="menu-btn">▶ Resume</button>
+            <button id="btn-quit" class="menu-btn">Save &amp; quit to menu</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
